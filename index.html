@@ -1,0 +1,1162 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Emberhold</title>
+<meta name="description" content="A frozen-town survival game. Keep the furnace burning, assign survivors to gather wood, food and coal, build shelters and an infirmary, make tough decisions, and outlast blizzards across 100 levels.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  box-sizing:border-box;
+  color-scheme:dark;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#0e1828;
+  --panel:#192940;
+  --panel-hi:#213552;
+  --line:#2b4162;
+  --ice:#e6f1fb;
+  --dim:#93abc6;
+  --ember:#ff9a3c;
+  --good:#6ee7a8;
+  --warn:#fbbf24;
+  --bad:#ff6b6b;
+}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ice);font:15px/1.45 "Bricolage Grotesque",system-ui,-apple-system,sans-serif}
+main{max-width:640px;margin:auto;padding:12px 14px 36px}
+h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-0.02em}
+canvas{width:100%;height:auto;aspect-ratio:600/260;border-radius:14px 14px 0 0;display:block;border:1px solid var(--line);border-bottom:0;background:#1d3557}
+.bar,.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.bar-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--panel);padding:12px;border-radius:0 0 14px 14px;border:1px solid var(--line);border-top:0}
+.stat{background:rgba(14,24,40,.45);border-radius:8px;padding:7px 9px}
+.stat span{display:block;font-size:12px;color:var(--dim)}
+.stat b{display:block;font-size:19px;font-variant-numeric:tabular-nums;line-height:1.2}
+.stat em{display:block;font-style:normal;font-size:12px;font-variant-numeric:tabular-nums;min-height:1.2em;color:var(--dim)}
+.stat.good b,.stat em.good{color:var(--good)}
+.stat.warn b,.stat em.warn{color:var(--warn)}
+.stat.bad b,.stat em.bad{color:var(--bad)}
+.row{padding:10px 0;border-bottom:1px solid var(--line)}
+.row-text small{display:block;color:var(--dim);font-size:13px}
+.row-controls{display:flex;gap:6px;align-items:center}
+h2{font-size:17px;margin:20px 0 2px;letter-spacing:-0.01em}
+button,select{
+  font-family:inherit;
+  font-size:14px;
+  font-weight:600;
+  background:var(--panel);
+  color:var(--ice);
+  border:1px solid #47648c;
+  border-radius:8px;
+  padding:8px 12px;
+  min-width:40px;
+  cursor:pointer;
+  transition:background-color .15s ease,border-color .15s ease,transform .08s ease;
+}
+button:hover:not(:disabled){background:var(--panel-hi)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+button:disabled{opacity:.42;cursor:default}
+button.on{background:var(--ember);border-color:var(--ember);color:#201004}
+button.on:hover:not(:disabled){background:#ffa957}
+select{padding:7px 10px}
+#msg{min-height:44px;margin:10px 0 8px;color:var(--ember);font-weight:600}
+#msg.bad{color:var(--bad)}
+#event{background:var(--panel);border:2px solid var(--ember);border-radius:12px;padding:12px 14px;margin-bottom:10px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+#event .ev-title{display:block;margin-bottom:8px;font-size:15px}
+#event .ev-btns{display:flex;gap:8px;flex-wrap:wrap}
+details{margin-top:8px;color:var(--dim);font-size:14px}
+details summary{cursor:pointer;font-weight:600;color:var(--ice)}
+details p{margin:6px 0}
+.num{display:inline-block;min-width:22px;text-align:center;font-variant-numeric:tabular-nums}
+.heat-btns{display:flex;gap:6px;flex-wrap:wrap}
+</style></head><body><main>
+<div class="bar">
+  <h1>Emberhold</h1>
+  <div class="bar-actions">
+    <button id="next" class="on" type="button" hidden>Next level</button>
+    <button id="music" type="button">Music: on</button>
+    <button id="speed" type="button">1× speed</button>
+    <button id="pause" type="button">Start</button>
+    <button id="reset" type="button">New game</button>
+  </div>
+</div>
+<details>
+  <summary>How to play</summary>
+  <p>Give everyone a job. Keep food above zero and the town comfortable: 20–25°C is ideal, below 18°C is chilly and below 10°C people lose health. The furnace never heats past 25°C. Outside it starts around -20°C, grows colder every day, and blizzards reach -40°C or worse, so upgrade the furnace and build an infirmary early. A blizzard hits every 4th day: turn heat to <b>High</b>, then back to <b>Low</b> afterward to save wood. Every 5th day brings a decision event that pauses the town. Every 7th day something attacks (wolves, a bear, bandits or a yeti): post <b>guards</b> and upgrade their gear. Hunters help a little.</p>
+  <p>Shortcuts: <b>Space</b> starts/pauses · <b>1 / 2 / 3</b> sets Furnace heat to Off / Low / High.</p>
+</details>
+<p id="msg" aria-live="polite">The cold is coming. Press Start and keep your people alive. Survive 30 days to beat level 1.</p>
+<div class="row"><label for="pick">Level</label><select id="pick"></select></div>
+<div id="event" role="alertdialog" aria-modal="false" hidden></div>
+<canvas id="c" width="600" height="260" aria-label="Your snowy town"></canvas>
+<div class="stats" id="stats"></div>
+<h2>Furnace heat</h2>
+<div class="row"><div class="row-text"><small id="fuel-note">Burns coal first, then wood</small></div><div class="heat-btns" id="heat"></div></div>
+<h2>Jobs</h2>
+<div id="jobs"></div>
+<h2>Build</h2>
+<div id="build"></div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const DAY = 30;
+const KEY = "emberhold1";
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const isNum = v => typeof v === "number" && Number.isFinite(v) && v >= 0;
+
+const fresh = (level = 1) => ({
+  level: clamp(Math.floor(level) || 1, 1, 100),
+  won: 0,
+  t: 0,
+  wood: 50,
+  food: 35,
+  coal: 0,
+  pop: 5,
+  hp: 100,
+  lvl: 1,
+  huts: 2,
+  clinic: 0,
+  heat: 1,
+  lit: true,
+  ev: null,
+  jobs: { wood: 2, food: 2, coal: 0, guard: 0 },
+  gear: 1,
+  over: 0
+});
+
+let S = fresh();
+let running = false;
+let open = 1;
+let speed = 1;
+let timer = null;
+let resetTimer = null;
+let armed = 0;
+
+try {
+  const rawOpen = Number(localStorage.getItem(KEY + "open"));
+  if (Number.isFinite(rawOpen)) open = clamp(Math.floor(rawOpen), 1, 100);
+} catch (e) {}
+
+function loadSave() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (!d || typeof d !== "object" || !d.jobs || typeof d.jobs !== "object") return;
+    const nums = [d.level, d.t, d.wood, d.food, d.coal, d.pop, d.hp, d.lvl, d.huts, d.jobs.wood, d.jobs.food, d.jobs.coal];
+    if (!nums.every(isNum)) return;
+    const level = Math.floor(d.level);
+    const lvl = Math.floor(d.lvl);
+    const huts = Math.floor(d.huts);
+    const pop = Math.floor(d.pop);
+    if (level < 1 || level > 100 || lvl < 1 || lvl > 5 || huts < 1 || ![0, 1, 2].includes(d.heat)) return;
+    const jw = Math.floor(d.jobs.wood);
+    const jf = Math.floor(d.jobs.food);
+    const jc = lvl >= 2 ? Math.floor(d.jobs.coal) : 0;
+    const jg = isNum(d.jobs.guard) ? Math.floor(d.jobs.guard) : 0;
+    const assigned = jw + jf + jc + jg;
+    let woodJobs = jw, foodJobs = jf, coalJobs = jc, guardJobs = jg;
+    if (assigned > pop) {
+      let extra = assigned - pop;
+      const cutG = Math.min(extra, guardJobs); guardJobs -= cutG; extra -= cutG;
+      const cutC = Math.min(extra, coalJobs); coalJobs -= cutC; extra -= cutC;
+      const cutF = Math.min(extra, foodJobs); foodJobs -= cutF; extra -= cutF;
+      const cutW = Math.min(extra, woodJobs); woodJobs -= cutW;
+    }
+    const won = d.won === 1 ? 1 : 0;
+    const over = d.over === 1 || pop <= 0 ? 1 : 0;
+    S = {
+      level,
+      won: over ? won : 0,
+      t: Math.floor(d.t),
+      wood: d.wood,
+      food: d.food,
+      coal: d.coal,
+      pop,
+      hp: clamp(d.hp, 0, 100),
+      lvl,
+      huts,
+      clinic: d.clinic === 1 ? 1 : 0,
+      heat: d.heat,
+      lit: d.lit !== false,
+      ev: [0, 1, 2, 3, 4].includes(d.ev) ? d.ev : null,
+      jobs: { wood: woodJobs, food: foodJobs, coal: coalJobs, guard: guardJobs },
+      gear: [1, 2, 3, 4].includes(d.gear) ? d.gear : 1,
+      over
+    };
+    setMsg(S.over
+      ? (S.won ? "Level " + S.level + " complete! Press Next level or pick another." : "Your last town froze over. Press New game to try again.")
+      : "Your town is as you left it. Press Start.", S.over && !S.won);
+  } catch (e) {}
+}
+
+const goal = () => 30 + (S.level - 1) * 5;
+const day = () => Math.floor(S.t / DAY) + 1;
+const storm = () => day() % 4 === 0;
+const outside = () => Math.round(-20 - Math.min(day(), 40) * 0.3 - S.level * 0.05 - (storm() ? 20 : 0));
+const beds = () => S.huts * 3;
+const fuelPerTick = (heat = S.heat, lvl = S.lvl) => heat * (0.55 + 0.3 * lvl);
+const feels = () => {
+  const heating = S.heat && S.lit !== false;
+  const raw = outside() + (heating ? [0, 32, 55][S.heat] + (S.lvl - 1) * 6 : 0) + (S.pop <= beds() ? 10 : 0);
+  return heating ? Math.min(raw, [0, 22, 25][S.heat]) : raw;
+};
+// health change per tick from the temperature in town
+const warmth = f => f >= 18 ? 0.8 : f >= 10 ? 0.2 : f >= 0 ? -1.5 : -2 + f * 0.15;
+const costs = () => [null, { wood: 80 }, { wood: 150, coal: 30 }, { wood: 240, coal: 80 }, { wood: 350, coal: 160 }][S.lvl];
+const hutCost = () => ({ wood: 30 + S.huts * 10 });
+const can = c => Object.entries(c).every(([k, v]) => S[k] >= v);
+const pay = c => Object.entries(c).forEach(([k, v]) => { S[k] -= v; });
+const txt = c => Object.entries(c).map(([k, v]) => v + " " + k).join(", ");
+const idle = () => S.pop - S.jobs.wood - S.jobs.food - S.jobs.coal - S.jobs.guard;
+
+function setMsg(text, urgent = false) {
+  const el = $("msg");
+  el.textContent = text;
+  el.className = urgent ? "bad" : "";
+}
+
+function getRates() {
+  const needTotal = fuelPerTick();
+  const coalGather = S.jobs.coal * 0.3;
+  const woodGather = S.jobs.wood * 0.55;
+  const foodGather = S.jobs.food * 0.45;
+  const coalAvailableRate = S.coal > 0.01 ? (needTotal / 3) : coalGather;
+  const effectiveCoalBurn = Math.min(needTotal / 3, coalAvailableRate);
+  const remainingNeed = Math.max(0, needTotal - effectiveCoalBurn * 3);
+  const woodNet = woodGather - remainingNeed;
+  const foodNet = foodGather - S.pop * 0.1;
+  const coalNet = coalGather - effectiveCoalBurn;
+  const f = feels();
+  let hpNet = warmth(f);
+  if (hpNet < 0 && S.clinic) hpNet *= 0.5;
+  if (S.food <= 0) hpNet = Math.min(hpNet, 0) - 1.5;
+  if (S.clinic) hpNet += 0.4;
+  return { wood: woodNet, food: foodNet, coal: coalNet, hp: hpNet, need: needTotal };
+}
+
+function fmtRate(v, unit = "") {
+  const r = Math.abs(v) < 0.005 ? 0 : v;
+  const sign = r > 0 ? "+" : r < 0 ? "−" : "";
+  return sign + Math.abs(r).toFixed(2).replace(/\.00$/, "").replace(/(\.\d)0$/, "$1") + unit;
+}
+
+function rateCls(v) {
+  return v > 0.005 ? "good" : v < -0.005 ? "bad" : "";
+}
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+}
+
+function lose() {
+  S.pop = Math.max(0, S.pop - 1);
+  if (idle() < 0) {
+    const j = ["coal", "wood", "food", "guard"].find(k => S.jobs[k] > 0);
+    if (j) S.jobs[j]--;
+  }
+}
+
+// ---- guards, raids and villager looks ----
+const GEAR = [
+  { name: "Brooms and pot helmets", power: 1 },
+  { name: "Hunting rifles", power: 1.8, cost: { wood: 60 } },
+  { name: "Heavy rifles", power: 2.8, cost: { wood: 120, coal: 30 } },
+  { name: "Laser blasters", power: 4.5, cost: { wood: 200, coal: 90 } }
+];
+const RAIDS = [
+  { who: "A wolf pack", str: 0.9, win: "The wolves ran off and dropped a catch (+8 food).", loot: ["food", 8] },
+  { who: "A hungry bear", str: 1.3, win: "The bear was sent packing and left its fish behind (+25 food).", loot: ["food", 25] },
+  { who: "A bandit gang", str: 1.7, win: "The bandits fled and dropped their firewood (+20 wood).", loot: ["wood", 20] },
+  { who: "A grumpy yeti", str: 2.1, win: "The yeti stomped away and kicked up some coal (+15 coal).", loot: ["coal", 15] }
+];
+// an attack every 7th day: 6, 13, 20, 27...
+const raidOn = d => d % 7 === 6 ? RAIDS[Math.floor(d / 7) % RAIDS.length] : null;
+const nextRaidDay = () => { let d = day(); if (d % 7 === 6) d++; while (!raidOn(d)) d++; return d; };
+const raidStrength = (r, d) => r.str * (1 + S.level / 60 + Math.min(d, 60) / 120);
+const defense = () => S.jobs.guard * GEAR[S.gear - 1].power + S.jobs.food * 0.3;
+let raidFx = null;
+function resolveRaid(alerts) {
+  const d = day(), r = raidOn(d);
+  if (!r) return false;
+  const ratio = defense() / raidStrength(r, d);
+  raidFx = { kind: RAIDS.indexOf(r), win: ratio >= 1, start: performance.now() };
+  sfx(S.gear === 4 && S.jobs.guard ? "laser" : "horn");
+  if (ratio >= 1) {
+    S[r.loot[0]] += r.loot[1];
+    alerts.push(r.who + " attacked! " + r.win);
+    return false;
+  }
+  const hurt = 1 - ratio;
+  S.food = Math.max(0, S.food - Math.round(30 * hurt));
+  S.wood = Math.max(0, S.wood - Math.round(30 * hurt));
+  S.hp = Math.max(1, S.hp - Math.round(25 * hurt));
+  let taken = "";
+  if (ratio < 0.5) { lose(); taken = " A survivor was lost."; sfx("death"); }
+  alerts.push(r.who + " broke through and raided the stores!" + taken + " Post more guards or upgrade their gear.");
+  return true;
+}
+
+const SKIN = "#e8b48c";
+function rect(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+function line(g, x1, y1, x2, y2, c, w = 2) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+// (x, y) is between the feet; a figure is about 22px tall and faces right
+function drawPerson(g, x, y, role, o = {}) {
+  const step = o.step || 0, swing = o.swing || 0, gear = o.gear || 1;
+  g.save(); g.translate(Math.round(x), Math.round(y));
+  if (o.flip) g.scale(-1, 1);
+  const coat = { wood: "#b3362f", food: "#3f6b3a", coal: "#5b5560", guard: "#27407a", idle: "#8a5a36", bandit: "#2b2630" }[role];
+  rect(g, -4 + step, -6, 3, 6, "#2a2320"); rect(g, 1 - step, -6, 3, 6, "#2a2320");
+  rect(g, -5, -15, 10, 10, coat);
+  rect(g, -3, -20, 7, 6, SKIN);
+  rect(g, 2, -18, 1, 2, "#222");
+  if (role === "wood") {            // plaid shirt, bobble hat, beard, axe
+    rect(g, -2, -15, 1, 10, "#1d1d1d"); rect(g, 2, -15, 1, 10, "#1d1d1d"); rect(g, -5, -11, 10, 1, "#1d1d1d");
+    rect(g, -2, -16, 6, 3, "#6b4326");
+    rect(g, -4, -23, 9, 4, "#e2872c"); rect(g, -1, -26, 3, 3, "#fff");
+    g.translate(4, -11); g.rotate(-1.1 + swing * 1.6);
+    line(g, 0, 0, 0, -11, "#8b5a2b"); rect(g, 0, -13, 5, 5, "#cfd8e0");
+  } else if (role === "food") {     // green parka with fur hood, quiver, bow
+    rect(g, -5, -23, 10, 4, "#3f6b3a"); rect(g, -6, -22, 3, 8, "#3f6b3a"); rect(g, -4, -20, 9, 2, "#e9dcc3");
+    rect(g, -8, -17, 3, 9, "#7a4a28"); line(g, -7, -17, -9, -22, "#fff", 1);
+    g.strokeStyle = "#c48a4a"; g.lineWidth = 2; g.beginPath(); g.arc(5, -11, 8, -1.2, 1.2); g.stroke();
+    line(g, 8, -18, 8, -4, "#eee", 1);
+  } else if (role === "coal") {     // yellow helmet with lamp, sooty face, pickaxe
+    rect(g, -4, -23, 9, 4, "#f4c430"); rect(g, -5, -20, 11, 1, "#c99a12"); rect(g, 3, -23, 3, 3, "#fff8c0");
+    rect(g, -2, -16, 4, 2, "#4a4040");
+    if (o.sack) { g.fillStyle = "#3a3028"; g.beginPath(); g.arc(-7, -12, 6, 0, 7); g.fill(); }
+    g.translate(4, -10); g.rotate(-0.8 + swing * 1.5);
+    line(g, 0, 0, 0, -10, "#8b5a2b"); line(g, -5, -8, 5, -12, "#aab4bd", 3);
+  } else if (role === "guard") {    // uniform, belt, gear depends on level
+    rect(g, -5, -9, 10, 2, "#d9b441"); rect(g, -1, -14, 2, 4, "#d9b441");
+    if (gear === 1) { rect(g, -4, -24, 9, 5, "#9aa3ad"); rect(g, 5, -22, 4, 2, "#9aa3ad"); line(g, 6, -1, 6, -24, "#8b5a2b"); rect(g, 3, -29, 7, 5, "#d9a441"); }
+    else {
+      rect(g, -4, -23, 9, 4, gear === 4 ? "#dfe7f0" : "#4b5a3a"); rect(g, -5, -20, 11, 1, gear === 4 ? "#dfe7f0" : "#4b5a3a");
+      if (gear === 4) { rect(g, -1, -19, 6, 2, "#5ef2ff"); rect(g, -5, -15, 10, 3, "#dfe7f0"); rect(g, 2, -13, 11, 4, "#cfd8e0"); rect(g, 13, -12, 2, 2, "#ff4d6d"); }
+      else { line(g, 1, -9, gear === 3 ? 14 : 12, -15, "#3a2a1a", gear === 3 ? 4 : 2.5); rect(g, gear === 3 ? 12 : 10, -17, 4, 2, "#99a"); }
+    }
+  } else if (role === "idle") {     // scarf and a mug of cocoa
+    rect(g, -4, -15, 9, 3, "#4fb3bf"); rect(g, 1, -12, 3, 5, "#4fb3bf");
+    rect(g, -4, -23, 9, 4, "#7d5ba6");
+    rect(g, 5, -12, 4, 5, "#fff"); rect(g, 6, -15, 1, 2, "rgba(255,255,255,.7)");
+  } else if (role === "bandit") {
+    rect(g, -3, -18, 7, 4, "#a12d2d"); rect(g, -5, -23, 11, 4, "#17141a");
+    rect(g, -9, -15, 5, 7, "#8a6a3a"); line(g, 4, -9, 11, -14, "#bbb", 2);
+  }
+  g.restore();
+}
+
+function bubble(g, x, y, text) {
+  g.font = "bold 11px system-ui,sans-serif"; g.textAlign = "center";
+  const w = g.measureText(text).width + 10, bx = clamp(x, w / 2 + 2, 598 - w / 2);
+  rect(g, bx - w / 2, y - 12, w, 15, "rgba(255,255,255,.95)");
+  g.fillStyle = "#16233a"; g.fillText(text, bx, y - 1);
+}
+
+const SAYS = {
+  wood: ["Awesome logging, bro!", "Timberrr, dude!", "This tree is gnarly.", "Sorry, tree bro.", "Chop it like it's hot, man."],
+  food: ["Dude... shhh.", "Far out, a rabbit!", "Missed it, bro.", "Was that dinner, man?", "Stealth mode, dude."],
+  coal: ["Bro... nap time.", "So much soot, man.", "Dude, my toe!", "I dig this. Literally.", "Coal is, like, old wood."],
+  guard: ["Let's guard this place, bro.", "Halt, dude!", "Not on my watch, man.", "All chill over here.", "Bro... did you see that?"],
+  idle: ["Dude... cocoa.", "I'm supervising, bro.", "Far out, man!", "Snowball fight, dudes!", "Just vibing."]
+};
+
+function drawVillagers(ms) {
+  const t = calm ? 0 : ms, roles = [];
+  [["wood", S.jobs.wood], ["food", S.jobs.food], ["coal", S.jobs.coal], ["guard", S.jobs.guard], ["idle", idle()]]
+    .forEach(([role, n]) => { for (let i = 0; i < Math.min(n, 8); i++) roles.push([role, i]); });
+  const cold = feels() < 10, raiding = raidFx && ms - raidFx.start < 6000;
+  const talker = roles.length ? Math.floor(ms / 3500) % roles.length : -1;
+  roles.forEach(([role, i], k) => {
+    let x, y, o = { gear: S.gear };
+    const p = t / 1000 + i * 1.7;
+    if (role === "wood") {          // stand by the pines and chop
+      x = 98 + (i % 4) * 24; y = 232 + Math.floor(i / 4) * 16; o.flip = true; o.swing = calm ? 0 : Math.max(0, Math.sin(p * 5));
+    } else if (role === "food") {   // creep about, stop, creep
+      x = 190 + (i % 4) * 34 + Math.sin(p * 0.45) * 30; y = 250 + Math.floor(i / 4) * 8 + (Math.sin(p * 2) > 0.6 ? 2 : 0);
+      o.flip = Math.cos(p * 0.45) < 0; o.step = calm ? 0 : Math.round(Math.sin(p * 3));
+    } else if (role === "coal") {   // haul sacks from the mine to the furnace
+      const c = Math.sin(p * 0.5); x = 428 + c * 88 + (i % 3) * 4; y = 224 + (i % 3) * 7;
+      o.sack = Math.cos(p * 0.5) < 0; o.flip = o.sack; o.step = calm ? 0 : Math.round(Math.sin(p * 6) * 2);
+      if (Math.abs(c) > 0.96) o.swing = calm ? 0 : Math.max(0, Math.sin(p * 9));
+    } else if (role === "guard") {  // march in step; rush right during an attack
+      if (raiding) { x = 432 - i * 20; y = 240 + (i % 2) * 14; }
+      else { const c = (t / 9000) % 2; x = 340 + (c < 1 ? c : 2 - c) * 190 - i * 19; y = 258; o.flip = c >= 1; o.step = calm ? 0 : Math.round(Math.sin(t / 110) * 2); }
+    } else {                        // hop about near the furnace
+      x = 262 + (i % 5) * 19; y = 218 + Math.floor(i / 5) * 12 - (calm ? 0 : Math.max(0, Math.sin(p * 3)) * 4);
+      o.flip = Math.sin(p * 0.8) < 0;
+    }
+    if (cold && !calm) x += Math.sin(ms / 40 + k) * 1.2;
+    drawPerson(ctx, x, y, role, o);
+    if (k === talker && !raiding && ms % 3500 < 2200) bubble(ctx, x, y - 30, cold ? ["Brrr, bro!", "Dude, I'm freezing.", "Not cool, man. Too cool."][k % 3] : SAYS[role][Math.floor(ms / 17500 + i) % SAYS[role].length]);
+  });
+  if (raiding) drawRaid(ms);
+}
+
+function drawRaid(ms) {
+  const e = (ms - raidFx.start) / 6000, kind = raidFx.kind;
+  // come in from the right, fight, then flee (beaten) or leave with loot
+  const x = e < 0.35 ? 640 - (e / 0.35) * 150 : e < 0.7 ? 490 + (calm ? 0 : Math.sin(ms / 60) * 3) : 490 + ((e - 0.7) / 0.3) * 160;
+  const away = e >= 0.7;
+  if (kind === 2) for (let i = 0; i < 3; i++) drawPerson(ctx, x + i * 24, 246 + (i % 2) * 10, "bandit", { flip: !away, step: Math.round(Math.sin(ms / 90 + i)) });
+  else {
+    const beast = (bx, by, s, fur, ears) => {
+      ctx.save(); ctx.translate(bx, by); ctx.scale(away ? -s : s, s);
+      [-11, -5, 4, 10].forEach(l => rect(ctx, l, -7, 4, 7, fur));
+      rect(ctx, -13, -18, 26, 12, fur); rect(ctx, -21, -23, 12, 12, fur);
+      rect(ctx, -20, -26, 3, ears, fur); rect(ctx, -13, -26, 3, ears, fur); rect(ctx, -18, -19, 2, 2, "#ffd23f");
+      ctx.restore();
+    };
+    if (kind === 0) for (let i = 0; i < 4; i++) beast(x + i * 30, 240 + (i % 2) * 16, 0.8, "#8d96a3", 5);
+    else if (kind === 1) beast(x + 20, 256, 1.8, "#6b4326", 4);
+    else { // yeti
+      rect(ctx, x, 206, 34, 40, "#f2f8ff"); rect(ctx, x + 6, 190, 22, 18, "#f2f8ff"); rect(ctx, x + 10, 196, 14, 8, "#7fa7c9");
+      rect(ctx, x - 8, 212, 8, 26, "#dcebf8"); rect(ctx, x + 34, 212, 8, 26, "#dcebf8"); rect(ctx, x + 3, 246, 11, 10, "#dcebf8"); rect(ctx, x + 20, 246, 11, 10, "#dcebf8");
+    }
+  }
+  if (e > 0.3 && e < 0.7 && S.jobs.guard && Math.floor(ms / 140) % 2 === 0) {
+    for (let i = 0; i < Math.min(S.jobs.guard, 4); i++) {
+      const gx = 446 - i * 20, gy = 229 + (i % 2) * 14;
+      if (S.gear === 4) line(ctx, gx, gy, x, gy - 4 + (i % 2) * 8, i % 2 ? "#5ef2ff" : "#ff4d6d", 3);
+      else if (S.gear > 1) { rect(ctx, gx, gy - 3, 7, 5, "#ffd27a"); line(ctx, gx + 10, gy, gx + 34, gy, "#fff1b8", 1); }
+      else bubble(ctx, gx, gy - 24, "Shoo, bro!");
+    }
+  }
+  if (e < 0.7) bubble(ctx, 300, 30, RAIDS[kind].who.toUpperCase() + " ATTACKS!");
+  else bubble(ctx, 300, 30, raidFx.win ? "Totally radical, we won!" : "Bummer, dude. They got our stuff!");
+}
+
+function roleIcon(role) {
+  const c = document.createElement("canvas");
+  c.width = 68; c.height = 68; c.style.cssText = "width:34px;height:34px;flex:none;border:0;background:rgba(255,255,255,.07);border-radius:8px;aspect-ratio:1";
+  c.setAttribute("aria-hidden", "true");
+  const g = c.getContext("2d"); g.scale(2, 2);
+  drawPerson(g, 15, 31, role, { gear: S.gear });
+  return c;
+}
+
+const EVENTS = [
+  {
+    title: "A trader arrives with a sled of food.",
+    choices: [
+      {
+        label: () => "Trade 40 wood for 45 food",
+        disabled: () => S.wood < 40,
+        run: () => { if (S.wood < 40) return false; S.wood -= 40; S.food += 45; setMsg("Traded 40 wood for 45 food."); }
+      },
+      {
+        label: () => "Send him on (no change)",
+        disabled: () => false,
+        run: () => { setMsg("The trader moves on into the snow."); }
+      }
+    ]
+  },
+  {
+    title: "Two freezing strangers knock at the gate.",
+    choices: [
+      {
+        label: () => S.pop + 2 > beds() ? "Take them in (+2 pop, overcrowds −10°C)" : "Take them in (+2 pop)",
+        disabled: () => false,
+        run: () => { S.pop += 2; setMsg("2 strangers joined. Put them to work" + (S.pop > beds() ? " and build a shelter!" : ".")); }
+      },
+      {
+        label: () => "Turn them away (−15 HP)",
+        disabled: () => false,
+        run: () => { S.hp = Math.max(1, S.hp - 15); setMsg("Morale falls after turning them away (−15 HP).", true); }
+      }
+    ]
+  },
+  {
+    title: "Wolves are circling the wood piles.",
+    choices: [
+      {
+        label: () => "Chase them off (−20 HP, +20 food)",
+        disabled: () => false,
+        run: () => { S.hp = Math.max(1, S.hp - 20); S.food += 20; setMsg("Wolves driven off. Gained 20 food (−20 HP)."); }
+      },
+      {
+        label: () => "Let them raid (−25 food, −20 wood)",
+        disabled: () => false,
+        run: () => { S.food = Math.max(0, S.food - 25); S.wood = Math.max(0, S.wood - 20); setMsg("Wolves raided the stores (−25 food, −20 wood).", true); }
+      }
+    ]
+  },
+  {
+    title: "A fever is spreading through town.",
+    choices: [
+      {
+        label: () => "Spend 30 food on broth",
+        disabled: () => S.food < 30,
+        run: () => { if (S.food < 30) return false; S.food -= 30; setMsg("Hot broth keeps the fever at bay."); }
+      },
+      {
+        label: () => "Wait it out (−" + (S.clinic ? 10 : 30) + " HP)",
+        disabled: () => false,
+        run: () => { const dmg = S.clinic ? 10 : 30; S.hp = Math.max(1, S.hp - dmg); setMsg("The fever passes (−" + dmg + " HP).", true); }
+      }
+    ]
+  },
+  {
+    title: "Scouts found a buried mine cart.",
+    choices: [
+      {
+        label: () => "Dig it out (+40 coal, −15 HP)",
+        disabled: () => false,
+        run: () => { S.coal += 40; S.hp = Math.max(1, S.hp - 15); setMsg("Recovered 40 coal from the snow (−15 HP)."); }
+      },
+      {
+        label: () => "Break it up (+30 wood)",
+        disabled: () => false,
+        run: () => { S.wood += 30; setMsg("Salvaged 30 wood from the cart."); }
+      }
+    ]
+  }
+];
+
+function tick() {
+  if (!running || S.over || S.ev != null || document.hidden) return;
+  const before = day();
+  S.t++;
+  S.wood += S.jobs.wood * 0.55;
+  S.food += S.jobs.food * 0.45;
+  S.coal += S.jobs.coal * 0.3;
+
+  let need = fuelPerTick();
+  const c = Math.min(S.coal, need / 3);
+  S.coal -= c;
+  need -= c * 3;
+  const w = Math.min(S.wood, need);
+  S.wood -= w;
+  need -= w;
+  S.lit = need < 0.01;
+  S.food = Math.max(0, S.food - S.pop * 0.1);
+
+  const f = feels();
+  let d = warmth(f);
+  if (d < 0 && S.clinic) d *= 0.5;
+  if (S.food <= 0) d = Math.min(d, 0) - 1.5;
+  if (S.clinic) d += 0.4;
+  S.hp = clamp(S.hp + d, 0, 100);
+
+  const alerts = [];
+  let urgent = false;
+
+  if (S.hp <= 0) {
+    lose();
+    S.hp = 40;
+    sfx("death");
+    urgent = true;
+    alerts.push("A survivor " + (S.food <= 0 ? "starved! Assign more hunters." : "froze! Raise heat, upgrade the furnace, or build an infirmary."));
+  }
+
+  if (day() > before && day() <= goal() && resolveRaid(alerts)) urgent = true;
+
+  if (S.pop <= 0) {
+    S.over = 1;
+    running = false;
+    sfx("lose");
+    setMsg("Emberhold has frozen over on day " + day() + ". Press New game to try again.", true);
+    save();
+    ui();
+    return;
+  }
+
+  if (day() > goal()) {
+    S.over = S.won = 1;
+    running = false;
+    sfx("win");
+    if (S.level < 100) {
+      open = Math.max(open, S.level + 1);
+      try { localStorage.setItem(KEY + "open", String(open)); } catch (e) {}
+      setMsg("Level " + S.level + " beaten! You survived " + goal() + " days.");
+    } else {
+      setMsg("All 100 levels beaten. Emberhold is yours!");
+    }
+    save();
+    ui();
+    return;
+  }
+
+  if (day() > before) {
+    if (storm()) {
+      alerts.push("Blizzard! Turn the heat to High.");
+      sfx("horn");
+      urgent = true;
+    } else if (S.hp > 60 && S.food > 15 && S.pop < beds()) {
+      const n = Math.min(2, beds() - S.pop);
+      S.pop += n;
+      alerts.push(n + " wanderer" + (n > 1 ? "s" : "") + " rolled in. Give " + (n > 1 ? "these dudes" : "this dude") + " a job.");
+      sfx("join");
+    } else if (alerts.length === 0) {
+      alerts.push("Day " + day() + " begins.");
+    }
+    if (raidOn(day() + 1) && day() < goal()) alerts.push("Dude, heads up: " + raidOn(day() + 1).who.toLowerCase() + " is coming tomorrow. Post guards!");
+    if (day() % 4 === 3) alerts.push("A blizzard hits tomorrow — stock up.");
+    if (S.food <= 0) { alerts.push("Food is empty! Assign more hunters."); urgent = true; }
+    else if (feels() < 10) { alerts.push("Too cold (" + feels() + "°C)! Health is dropping."); urgent = true; }
+    if (day() % 5 === 0) {
+      S.ev = Math.floor(Math.random() * EVENTS.length);
+      sfx("event");
+      alerts.push("Decision needed above.");
+    }
+  } else if (S.heat > 0 && !S.lit) {
+    alerts.push("The furnace is out of fuel!");
+    urgent = true;
+  }
+
+  if (alerts.length) setMsg(alerts.join(" "), urgent);
+  if (S.t % 3 === 0 || S.ev != null) save();
+  ui();
+}
+
+function mkBtn(label, fn, off, on, focusId) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  b.disabled = !!off || !!S.over;
+  if (on) b.className = "on";
+  if (focusId) b.dataset.focus = focusId;
+  b.onclick = () => act(fn);
+  return b;
+}
+
+function act(fn) {
+  if (S.over) return;
+  fn();
+  save();
+  ui();
+}
+
+function addIcon(row, role) {
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "display:flex;gap:10px;align-items:center;flex:1";
+  wrap.append(roleIcon(role), row.querySelector(".row-text"));
+  row.prepend(wrap);
+}
+function mkRow(el, title, sub, ...bs) {
+  const r = document.createElement("div");
+  r.className = "row";
+  const text = document.createElement("div");
+  text.className = "row-text";
+  const b = document.createElement("b");
+  b.textContent = title;
+  const s = document.createElement("small");
+  s.textContent = sub;
+  text.append(b, s);
+  r.append(text);
+  if (bs.length) {
+    const g = document.createElement("div");
+    g.className = "row-controls";
+    g.append(...bs);
+    r.append(g);
+  }
+  el.append(r);
+}
+
+function showEvent() {
+  const el = $("event");
+  const e = S.ev != null && !S.over ? EVENTS[S.ev] : null;
+  if (!e) {
+    el.hidden = true;
+    el.dataset.k = "";
+    return;
+  }
+  const key = [S.ev, S.wood >= 40, S.food >= 30, S.pop + 2 > beds(), S.clinic].join("|");
+  if (!el.hidden && el.dataset.k === key) return;
+  el.hidden = false;
+  el.dataset.k = key;
+  el.textContent = "";
+  const title = document.createElement("b");
+  title.className = "ev-title";
+  title.textContent = e.title;
+  const btns = document.createElement("div");
+  btns.className = "ev-btns";
+  e.choices.forEach(ch => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = ch.label();
+    b.disabled = ch.disabled();
+    b.onclick = () => {
+      if (ch.run() === false) return;
+      S.ev = null;
+      sfx("build");
+      save();
+      ui();
+    };
+    btns.append(b);
+  });
+  el.append(title, btns);
+}
+
+function setStatCells() {
+  const container = $("stats");
+  const f = feels();
+  const rt = getRates();
+  const unlit = S.heat > 0 && S.lit === false;
+  const items = [
+    ["Day", Math.min(day(), goal()) + " / " + goal() + (storm() ? " ❄" : ""), storm() ? "Blizzard!" : ("Level " + S.level), storm() ? "bad" : "", ""],
+    ["Outside", outside() + "°C", day() % 4 === 3 ? "Blizzard tomorrow" : (storm() ? "Storm cold" : "Clear"), storm() ? "warn" : "", ""],
+    ["In town", f + "°C", f < 10 ? "Freezing" : (f < 18 ? "Chilly" : "Comfortable"), f < 10 ? "bad" : f < 18 ? "warn" : "good", ""],
+    ["Wood", String(Math.floor(S.wood)), fmtRate(rt.wood), S.wood < 10 && unlit ? "bad" : S.wood < 15 ? "warn" : "", rateCls(rt.wood)],
+    ["Food", String(Math.floor(S.food)), fmtRate(rt.food), S.food <= 0 ? "bad" : S.food < 10 ? "warn" : "", rateCls(rt.food)],
+    ["Coal", String(Math.floor(S.coal)), S.lvl < 2 ? "Unlock Lv 2" : fmtRate(rt.coal), "", S.lvl < 2 ? "" : rateCls(rt.coal)],
+    ["Survivors", S.pop + " / " + beds(), S.pop > beds() ? "Overcrowded −10°C" : (idle() + " idle"), S.pop > beds() ? "warn" : "", ""],
+    ["Health", Math.max(0, Math.floor(S.hp)) + "%", fmtRate(rt.hp), S.hp < 30 ? "bad" : S.hp < 60 ? "warn" : "", rateCls(rt.hp)],
+    ["Furnace", "Lv " + S.lvl + (unlit ? " (OUT)" : ""), S.heat === 0 ? "Turned off" : ("Needs " + rt.need.toFixed(2)), unlit ? "bad" : "", ""]
+  ];
+
+  if (container.children.length !== items.length) {
+    container.textContent = "";
+    items.forEach(() => {
+      const box = document.createElement("div");
+      box.className = "stat";
+      box.append(document.createElement("span"), document.createElement("b"), document.createElement("em"));
+      container.append(box);
+    });
+  }
+  items.forEach(([label, val, sub, cls, subCls], i) => {
+    const box = container.children[i];
+    box.className = "stat" + (cls ? " " + cls : "");
+    box.children[0].textContent = label;
+    box.children[1].textContent = val;
+    box.children[2].textContent = sub;
+    box.children[2].className = subCls || "";
+  });
+}
+
+let sig = "";
+function ui() {
+  showEvent();
+  setStatCells();
+  const fuelNeed = fuelPerTick();
+  $("fuel-note").textContent = S.heat === 0
+    ? "Furnace off — saves fuel, no heat bonus."
+    : (S.lit === false ? "Out of fuel! Add woodcutters or coal miners." : "Burns " + fuelNeed.toFixed(2) + " fuel (coal 3× first, then wood).");
+
+  const pauseBtn = $("pause");
+  pauseBtn.textContent = S.over ? "Ended" : (running ? "Pause" : "Start");
+  pauseBtn.disabled = !!S.over;
+  $("next").hidden = !(S.won && S.level < 100);
+
+  const u0 = costs();
+  const k = JSON.stringify([S.gear, nextRaidDay(), !!GEAR[S.gear] && can(GEAR[S.gear].cost), S.heat, S.jobs, S.lvl, S.huts, S.clinic, S.over, idle(), u0 && can(u0), can(hutCost()), S.wood >= 90, open]);
+  if (k !== sig) {
+    sig = k;
+    const prevFocus = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.focus;
+
+    const h = $("heat");
+    h.textContent = "";
+    ["Off", "Low", "High"].forEach((n, i) => {
+      h.append(mkBtn(n, () => { S.heat = i; sfx("click"); }, 0, S.heat === i, "heat-" + i));
+    });
+
+    const j = $("jobs");
+    j.textContent = "";
+    [
+      ["wood", "Woodcutters", "+0.55 wood each"],
+      ["food", "Hunters", "+0.45 food each"],
+      ["coal", "Coal miners", S.lvl < 2 ? "Needs furnace level 2" : "+0.30 coal each (3× burn)"],
+      ["guard", "Guards", "Defense " + defense().toFixed(1) + " (hunters help a little). " + raidOn(nextRaidDay()).who + " on day " + nextRaidDay() + " needs " + raidStrength(raidOn(nextRaidDay()), nextRaidDay()).toFixed(1) + "."]
+    ].forEach(([key, n, s]) => {
+      const num = document.createElement("b");
+      num.className = "num";
+      num.textContent = String(S.jobs[key]);
+      mkRow(
+        j,
+        n,
+        s,
+        mkBtn("−", () => { if (S.jobs[key] > 0) S.jobs[key]--; }, !S.jobs[key], false, "job-" + key + "-minus"),
+        num,
+        mkBtn("+", () => { if (idle() > 0 && (key !== "coal" || S.lvl >= 2)) S.jobs[key]++; }, idle() < 1 || (key === "coal" && S.lvl < 2), false, "job-" + key + "-plus")
+      );
+      addIcon(j.lastChild, key);
+    });
+    mkRow(j, "Idle", "Waiting for work: " + idle());
+    addIcon(j.lastChild, "idle");
+
+    const b = $("build");
+    b.textContent = "";
+    const nextGear = GEAR[S.gear];
+    mkRow(
+      b,
+      "Guard gear: " + GEAR[S.gear - 1].name,
+      nextGear ? "Next: " + nextGear.name + ". " + txt(nextGear.cost) : "Best gear there is. Pew pew.",
+      mkBtn(nextGear ? "Upgrade" : "Maxed", () => {
+        if (!nextGear || !can(nextGear.cost)) return;
+        pay(nextGear.cost);
+        S.gear++;
+        sfx(S.gear === 4 ? "laser" : "upgrade");
+        setMsg("Guards now carry " + nextGear.name.toLowerCase() + ".");
+      }, !nextGear || !can(nextGear.cost), false, "build-gear")
+    );
+    const u = costs();
+    if (u) {
+      mkRow(
+        b,
+        "Upgrade furnace",
+        "More heat (+6°C), +0.30 fuel on Low. " + txt(u),
+        mkBtn("Upgrade", () => {
+          if (!can(u)) return;
+          pay(u);
+          S.lvl++;
+          sfx("upgrade");
+          setMsg("Furnace upgraded to level " + S.lvl + ". Fuel use increased — check your wood/coal rate.");
+        }, !can(u), false, "build-upgrade")
+      );
+    } else {
+      mkRow(b, "Furnace", "Max level (5) reached.", mkBtn("Maxed", () => {}, true, false, "build-upgrade-max"));
+    }
+    mkRow(
+      b,
+      "Shelter",
+      "Beds for 3 more. " + txt(hutCost()),
+      mkBtn("Build", () => {
+        const c = hutCost();
+        if (can(c)) {
+          pay(c);
+          S.huts++;
+          sfx("build");
+          setMsg("Built a shelter (+3 beds).");
+        }
+      }, !can(hutCost()), false, "build-hut")
+    );
+    mkRow(
+      b,
+      "Infirmary",
+      S.clinic ? "Built. Halves cold damage and heals." : "Halves cold damage & heals. 90 wood",
+      mkBtn(S.clinic ? "Built" : "Build", () => {
+        if (S.wood >= 90 && !S.clinic) {
+          S.wood -= 90;
+          S.clinic = 1;
+          sfx("build");
+          setMsg("Infirmary built. Cold damage halved and health recovers faster.");
+        }
+      }, S.clinic || S.wood < 90, false, "build-clinic")
+    );
+
+    if (prevFocus) {
+      const nextEl = document.querySelector('[data-focus="' + prevFocus + '"]');
+      if (nextEl && !nextEl.disabled) nextEl.focus();
+    }
+  }
+
+  const p = $("pick");
+  if (p.length !== open) {
+    p.textContent = "";
+    for (let i = 1; i <= open; i++) {
+      p.add(new Option("Level " + i + ": survive " + (30 + (i - 1) * 5) + " days", String(i)));
+    }
+  }
+  if (document.activeElement !== p) p.value = String(S.level);
+}
+
+// Canvas setup with HiDPI scaling + delta-time animation
+const canvas = $("c");
+const ctx = canvas.getContext("2d");
+const CW = 600, CH = 260;
+const dpr = Math.min(window.devicePixelRatio || 1, 2);
+canvas.width = CW * dpr;
+canvas.height = CH * dpr;
+ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const flakes = Array.from({ length: 160 }, () => [Math.random() * CW, Math.random() * CH, Math.random() * 1.8 + 0.6]);
+const smoke = Array.from({ length: 18 }, (_, i) => ({ x: 300, y: 120 - i * 7, r: 5 + Math.random() * 7, a: i / 18, drift: (Math.random() - 0.5) * 14 }));
+const coatColors = ["#243653", "#3a4d63", "#5c3d3d", "#33594b", "#594833"];
+
+function box(a, b, w, h, c) { ctx.fillStyle = c; ctx.fillRect(a, b, w, h); }
+function tri(a, b, c, d, e, f, col) {
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.lineTo(e, f);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawTree(tx, ty, s) {
+  box(tx - 2 * s, ty, 4 * s, 9 * s, "#4b3828");
+  tri(tx - 11 * s, ty + 2 * s, tx, ty - 14 * s, tx + 11 * s, ty + 2 * s, "#1f3e42");
+  tri(tx - 9 * s, ty - 6 * s, tx, ty - 22 * s, tx + 9 * s, ty - 6 * s, "#285054");
+  tri(tx - 6 * s, ty - 12 * s, tx, ty - 22 * s, tx + 6 * s, ty - 12 * s, "#e4f0fa");
+}
+
+function drawHut(a, b, lit, scale = 1) {
+  const w = 42 * scale, h = 24 * scale;
+  box(a, b, w, h, "#6e4a35");
+  tri(a - 5 * scale, b, a + w / 2, b - 20 * scale, a + w + 5 * scale, b, "#f0f7fd");
+  box(a + w * 0.38, b + h * 0.36, w * 0.24, h * 0.64, lit ? "#ffc766" : "#251912");
+  box(a + w * 0.14, b + h * 0.3, w * 0.16, w * 0.16, lit ? "#ffe29a" : "#1c2838");
+  box(a + w * 0.7, b + h * 0.3, w * 0.16, w * 0.16, lit ? "#ffe29a" : "#1c2838");
+}
+
+function drawInfirmary(lit) {
+  const a = 205, b = 172;
+  box(a, b, 52, 28, "#dde7f0");
+  tri(a - 5, b, a + 26, b - 22, a + 57, b, "#c7d8e6");
+  box(a + 21, b + 11, 10, 17, lit ? "#ffc766" : "#3a4654");
+  // Red cross badge
+  box(a + 22, b - 12, 8, 8, "#fff");
+  box(a + 25, b - 11, 2, 6, "#e04848");
+  box(a + 23, b - 9, 6, 2, "#e04848");
+}
+
+function drawMine() {
+  const mx = 528, my = 166;
+  tri(mx - 28, my + 24, mx, my - 10, mx + 28, my + 24, "#3b4759");
+  box(mx - 12, my + 6, 24, 18, "#161d26");
+  box(mx - 13, my + 5, 26, 3, "#6b4f3a");
+  box(mx - 12, my + 5, 3, 19, "#6b4f3a");
+  box(mx + 9, my + 5, 3, 19, "#6b4f3a");
+}
+
+let lastMs = performance.now();
+function draw(ms) {
+  const dt = Math.min(0.05, Math.max(0.001, (ms - lastMs) / 1000));
+  lastMs = ms;
+  const st = storm();
+  const lit = S.heat && S.lit !== false ? S.heat : 0;
+  const f = feels();
+
+  // Sky
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, 190);
+  if (st) {
+    skyGrad.addColorStop(0, "#3b4f69");
+    skyGrad.addColorStop(1, "#607794");
+  } else {
+    skyGrad.addColorStop(0, "#102138");
+    skyGrad.addColorStop(1, "#27476e");
+  }
+  box(0, 0, CW, 195, skyGrad);
+
+  // Subtle moon on clear skies
+  if (!st) {
+    ctx.fillStyle = "rgba(232,243,255,.85)";
+    ctx.beginPath();
+    ctx.arc(82, 46, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#162c4a";
+    ctx.beginPath();
+    ctx.arc(88, 42, 13, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Mountains
+  tri(-40, 190, 130, 58, 300, 190, st ? "#435975" : "#243d61");
+  tri(200, 190, 430, 42, 660, 190, st ? "#3b506b" : "#1f3454");
+  tri(100, 92, 130, 58, 160, 92, st ? "#98aec5" : "#b8d0e8");
+  tri(392, 76, 430, 42, 468, 76, st ? "#98aec5" : "#b8d0e8");
+
+  // Ground
+  const groundGrad = ctx.createLinearGradient(0, 180, 0, CH);
+  groundGrad.addColorStop(0, "#d4e5f4");
+  groundGrad.addColorStop(1, "#a7c3dd");
+  box(0, 180, CW, 80, groundGrad);
+
+  // Pines on left & mine on right
+  drawTree(34, 178, 1.0);
+  drawTree(58, 183, 0.8);
+  drawTree(80, 176, 0.9);
+  drawMine();
+
+  // Warm furnace glow
+  if (lit) {
+    const r = 95 + lit * 48 + S.lvl * 12 + (calm ? 0 : Math.sin(ms / 180) * 5);
+    const g = ctx.createRadialGradient(300, 175, 6, 300, 175, r);
+    g.addColorStop(0, lit === 2 ? "rgba(255,190,85,.82)" : "rgba(255,168,68,.68)");
+    g.addColorStop(1, "rgba(255,176,74,0)");
+    box(0, 0, CW, CH, g);
+  }
+
+  // Furnace smoke
+  const top = 150 - S.lvl * 16;
+  if (lit) {
+    smoke.forEach(p => {
+      if (!calm) {
+        p.a = (p.a + dt * (st ? 0.65 : 0.36)) % 1;
+      }
+      const sy = top - 8 - p.a * 96;
+      const sx = 300 + p.a * (st ? 78 : 16) + Math.sin(p.a * 6 + p.drift) * 6;
+      ctx.fillStyle = "rgba(215,226,238," + ((1 - p.a) * (st ? 0.25 : 0.36)).toFixed(3) + ")";
+      ctx.beginPath();
+      ctx.arc(sx, sy, p.r + p.a * 14, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  // Furnace tower
+  box(278, top, 44, 195 - top, "#3b3540");
+  box(270, 190, 60, 14, "#29242e");
+  box(272, top - 7, 56, 9, "#29242e");
+  box(288, 170, 24, 20, lit ? (lit === 2 ? "#ffe8a3" : "#ffc96b") : "#15121a");
+  for (let i = 0; i < S.lvl; i++) {
+    box(278, top + 10 + i * 16, 44, 3, lit ? "#ff9a3c" : "#6b6470");
+  }
+
+  // Infirmary (visible once built!)
+  if (S.clinic) drawInfirmary(lit);
+
+  // Huts: back row (smaller) then front row so they don't overlap awkwardly
+  const hutsToDraw = Math.min(S.huts, 12);
+  const slots = [
+    [348, 168, 0.88], [148, 168, 0.88], [404, 166, 0.86], [96, 166, 0.86],
+    [456, 168, 0.84], [386, 186, 1.0], [116, 186, 1.0], [344, 192, 0.96],
+    [164, 192, 0.96], [444, 194, 0.96], [70, 192, 0.92], [492, 196, 0.92]
+  ];
+  for (let i = 0; i < hutsToDraw; i++) {
+    const [hx, hy, hs] = slots[i];
+    drawHut(hx, hy, lit, hs);
+  }
+
+  // Survivors, guards and any attack
+  drawVillagers(ms);
+
+  // Delta-time snowflakes
+  ctx.fillStyle = "rgba(255,255,255,.92)";
+  flakes.forEach((p, i) => {
+    if (!st && i > 60) return;
+    if (!calm) {
+      p[1] = (p[1] + p[2] * (st ? 140 : 32) * dt) % CH;
+      p[0] = (p[0] + (st ? 220 : 12) * dt) % CW;
+    }
+    ctx.fillRect(p[0], p[1], p[2], p[2]);
+  });
+
+  // Frost vignette when freezing
+  if (f < 10) {
+    const intensity = clamp((10 - f) / 35, 0.12, 0.45);
+    const vg = ctx.createRadialGradient(CW / 2, CH / 2, 110, CW / 2, CH / 2, 340);
+    vg.addColorStop(0, "rgba(180,220,255,0)");
+    vg.addColorStop(1, "rgba(150,210,255," + intensity.toFixed(2) + ")");
+    box(0, 0, CW, CH, vg);
+  }
+
+  requestAnimationFrame(draw);
+}
+
+// Audio engine (music + SFX)
+let ac = null, vol = null, beat = 0, musicOn = true;
+function note(m, len, type, v, delay = 0) {
+  if (!ac) return;
+  const o = ac.createOscillator();
+  const g = ac.createGain();
+  const t = ac.currentTime + delay;
+  o.type = type;
+  o.frequency.value = 440 * Math.pow(2, (m - 69) / 12);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(v, t + (type === "sine" ? 0.5 : 0.02));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(g).connect(vol);
+  o.start(t);
+  o.stop(t + len + 0.02);
+}
+
+function sfx(kind) {
+  if (!ac || ac.state !== "running" || !musicOn) return;
+  if (kind === "click") note(67, 0.09, "triangle", 0.08);
+  else if (kind === "build") { note(62, 0.18, "triangle", 0.1); note(69, 0.25, "triangle", 0.1, 0.08); }
+  else if (kind === "upgrade") { note(62, 0.18, "triangle", 0.11); note(66, 0.18, "triangle", 0.11, 0.09); note(74, 0.35, "triangle", 0.12, 0.18); }
+  else if (kind === "join") { note(69, 0.18, "sine", 0.12); note(76, 0.3, "sine", 0.12, 0.12); }
+  else if (kind === "event") { note(74, 0.3, "triangle", 0.1); note(79, 0.35, "triangle", 0.1, 0.12); }
+  else if (kind === "horn") { note(38, 1.2, "sawtooth", 0.045); note(45, 1.2, "triangle", 0.08); }
+  else if (kind === "death") { note(45, 0.45, "triangle", 0.12); note(38, 0.65, "triangle", 0.12, 0.2); }
+  else if (kind === "laser") { [88, 81, 76, 90, 83].forEach((m, i) => note(m, 0.12, "sawtooth", 0.06, i * 0.09)); }
+  else if (kind === "win") { [62, 66, 69, 74].forEach((m, i) => note(m, 0.45, "triangle", 0.11, i * 0.12)); }
+  else if (kind === "lose") { [50, 46, 41].forEach((m, i) => note(m, 0.6, "triangle", 0.11, i * 0.22)); }
+}
+
+function play() {
+  if (!musicOn || document.hidden || !ac || ac.state !== "running") return;
+  const chords = [[50, 57, 62, 65], [46, 53, 58, 62], [53, 57, 60, 65], [48, 55, 60, 64]];
+  const c = chords[Math.floor(beat / 8) % 4];
+  const st = storm();
+  if (beat % 8 === 0) c.forEach(m => note(m, 4.6, "sine", 0.08));
+  if (st) note(c[0] - 12, 0.35, "triangle", 0.18);
+  if (beat % 2 === 0 || st) {
+    const tune = [2, 3, 1, 3, 2, 0, 1, 2];
+    note(c[tune[(beat + Math.floor(beat / 16)) % 8]] + 12, 1.3, "triangle", 0.065);
+  }
+  beat++;
+}
+
+function audio() {
+  if (!ac) {
+    const A = window.AudioContext || window.webkitAudioContext;
+    if (!A) return;
+    ac = new A();
+    vol = ac.createGain();
+    vol.gain.value = musicOn ? 1 : 0;
+    vol.connect(ac.destination);
+    setInterval(play, 500);
+  }
+  if (ac.state === "suspended") ac.resume();
+}
+
+// Controls
+$("music").onclick = e => {
+  musicOn = !musicOn;
+  if (musicOn) audio();
+  if (vol) vol.gain.value = musicOn ? 1 : 0;
+  e.target.textContent = "Music: " + (musicOn ? "on" : "off");
+};
+
+$("pause").onclick = () => {
+  if (S.over) return;
+  if (musicOn) audio();
+  running = !running;
+  ui();
+};
+
+$("reset").onclick = e => {
+  if (!armed) {
+    armed = 1;
+    e.target.textContent = "Tap again to reset";
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(() => {
+      armed = 0;
+      e.target.textContent = "New game";
+    }, 2500);
+    return;
+  }
+  clearTimeout(resetTimer);
+  armed = 0;
+  e.target.textContent = "New game";
+  start(S.level);
+};
+
+function start(n) {
+  S = fresh(n);
+  running = false;
+  sig = "";
+  save();
+  setMsg("Level " + S.level + ": survive " + goal() + " days. Press Start.");
+  ui();
+}
+
+$("next").onclick = () => start(S.level + 1);
+$("pick").onchange = e => { e.target.blur(); start(Number(e.target.value)); };
+$("speed").onclick = e => {
+  speed = speed === 8 ? 1 : speed * 2;
+  e.target.textContent = speed + "× speed";
+  clearInterval(timer);
+  timer = setInterval(tick, 1000 / speed);
+};
+
+document.addEventListener("keydown", e => {
+  if (e.target && (e.target.tagName === "SELECT" || e.target.tagName === "INPUT" || e.target.tagName === "BUTTON")) return;
+  if (e.code === "Space" && !S.over) {
+    e.preventDefault();
+    if (musicOn) audio();
+    running = !running;
+    ui();
+  } else if (!S.over && (e.key === "1" || e.key === "2" || e.key === "3")) {
+    act(() => { S.heat = Number(e.key) - 1; sfx("click"); });
+  }
+});
+
+loadSave();
+timer = setInterval(tick, 1000);
+ui();
+requestAnimationFrame(draw);
+</script></body></html>
